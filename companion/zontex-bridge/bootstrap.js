@@ -7,7 +7,7 @@ const ITEM_MERGE_ROUTE = "/api/users/:userID/zontex/items/merge";
 const DOCUMENT_SEGMENTS_ROUTE = "/api/users/:userID/zontex/document-segments";
 const ANNOTATIONS_ROUTE = "/api/users/:userID/zontex/annotations";
 const ANNOTATION_NOTE_ROUTE = "/api/users/:userID/zontex/annotations/note";
-const TESTED_ZOTERO_VERSION = "10.0.1";
+const TESTED_ZOTERO_VERSIONS = ["10.0.1", "10.0.11", "11.0"];
 const PRIVATE_ANNOTATION_BACKEND = "private-reader-internals";
 const TAG_RENAME_ROUTE = "/api/users/:userID/zontex/tags/rename";
 const TAG_MERGE_ROUTE = "/api/users/:userID/zontex/tags/merge";
@@ -62,14 +62,15 @@ function normalizeStringArray(value, { max = 20, itemMax = 100 } = {}) {
   return result;
 }
 
-function mainWindow() {
-  return Zotero.getMainWindow?.() || null;
+// Zotero 11's getMainWindow() favors a library window even when a PDF-only
+// window is in front. Use the focused window for Reader actions and context.
+function activeWindow() {
+  const recent = typeof Services !== "undefined" && Services.wm?.getMostRecentWindow("navigator:browser");
+  return recent?.Zotero_Tabs ? recent : Zotero.getMainWindow?.() || null;
 }
 
 // Private/internal Zotero Reader surface. Keep isolated and feature-detect before use.
-// Verified against the supported Zotero 10.0.x line.
-function getActiveReader() {
-  const win = mainWindow();
+function getActiveReader(win = activeWindow()) {
   if (!win?.Zotero_Tabs || win.Zotero_Tabs.selectedType !== "reader") return null;
   if (typeof Zotero.Reader?.getByTabID !== "function") return null;
   try {
@@ -140,9 +141,11 @@ function annotationCompatibility(reader = null) {
   catch (_) {}
   const zoteroVersion = typeof Zotero.version === "string" ? Zotero.version : null;
   const warnings = [];
-  if (zoteroVersion && zoteroVersion !== TESTED_ZOTERO_VERSION) {
+  const testedZoteroVersion = TESTED_ZOTERO_VERSIONS.includes(zoteroVersion)
+    ? zoteroVersion : TESTED_ZOTERO_VERSIONS.at(-1);
+  if (zoteroVersion && zoteroVersion !== testedZoteroVersion) {
     warnings.push(
-      `Active annotation was tested with Zotero ${TESTED_ZOTERO_VERSION}; review private Reader compatibility for ${zoteroVersion}.`
+      `Active annotation was tested with Zotero ${TESTED_ZOTERO_VERSIONS.join(", ")}; review private Reader compatibility for ${zoteroVersion}.`
     );
   }
   if (standardAvailable) {
@@ -156,7 +159,7 @@ function annotationCompatibility(reader = null) {
   return {
     experimental: true,
     backend: privateAPI.compatible ? PRIVATE_ANNOTATION_BACKEND : null,
-    testedZoteroVersion: TESTED_ZOTERO_VERSION,
+    testedZoteroVersion,
     zoteroVersion,
     standardAvailable,
     privateAPI,
@@ -185,8 +188,8 @@ function readerCapabilities(reader, type) {
   };
 }
 
-async function activeReaderRecord() {
-  const reader = getActiveReader();
+async function activeReaderRecord(win) {
+  const reader = getActiveReader(win);
   if (!reader) return { active: false };
 
   await waitForReaderView(reader);
@@ -195,15 +198,21 @@ async function activeReaderRecord() {
 
   const parentID = attachment.parentItemID || attachment.parentID;
   const parent = parentID ? (Zotero.Items.get(parentID) || await Zotero.Items.getAsync(parentID)) : null;
-  const view = reader?._internalReader?._primaryView;
   const type = reader.type || attachment.attachmentReaderType || null;
   let page = null;
   if (type === "pdf") {
+    // The current position follows the focused split in 11.
     try {
-      page = view?._iframeWindow?.PDFViewerApplication?.pdfViewer?.currentPageNumber || null;
+      const index = reader.getCurrentPosition?.()?.pageIndex;
+      if (Number.isInteger(index) && index >= 0) page = index + 1;
     }
-    catch (_) {
-      page = null;
+    catch (_) {}
+    if (page === null) {
+      try {
+        const view = reader?._internalReader?._primaryView;
+        page = view?._iframeWindow?.PDFViewerApplication?.pdfViewer?.currentPageNumber || null;
+      }
+      catch (_) {}
     }
   }
   return {
@@ -559,11 +568,16 @@ function contextEndpointClass() {
 
     async run(requestData) {
       try {
-        const win = mainWindow();
+        const win = activeWindow();
         const pane = win?.ZoteroPane;
+        const activeTab = {
+          id: win?.Zotero_Tabs?.selectedID || null,
+          type: win?.Zotero_Tabs?.selectedType || null,
+        };
         let selectedCollections = [];
         let selectedItems = [];
-        if (pane) {
+        // In 11 a main window can have no library view. In 10 the property is absent.
+        if (pane && (!("libraryView" in pane) || pane.libraryView?.loaded)) {
           if (typeof pane.getSelectedCollections === "function") {
             selectedCollections = pane.getSelectedCollections(false) || [];
           }
@@ -571,14 +585,11 @@ function contextEndpointClass() {
             selectedItems = pane.getSelectedItems(false, { libraryTabOnly: true }) || [];
           }
         }
-        const reader = await activeReaderRecord();
+        const reader = await activeReaderRecord(win);
         return jsonResponse(200, {
           bridge: "zontex-bridge",
           version: bridgeVersion,
-          activeTab: {
-            id: win?.Zotero_Tabs?.selectedID || null,
-            type: win?.Zotero_Tabs?.selectedType || null,
-          },
+          activeTab,
           library: {
             selectedCollections: selectedCollections.map((collection) => ({
               key: collection.key,
@@ -681,11 +692,13 @@ function navigateEndpointClass() {
         if (!item) return errorResponse(404, "item-not-found", `Item '${itemKey}' was not found.`);
 
         if (body.action === "reveal-item") {
-          const pane = mainWindow()?.ZoteroPane;
+          const pane = Zotero.getMainWindow?.()?.ZoteroPane;
           if (typeof pane?.selectItem !== "function") {
             return errorResponse(501, "capability-unavailable", "Zotero item selection is unavailable.", true);
           }
-          await pane.selectItem(item.id);
+          if (await pane.selectItem(item.id) === false) {
+            return errorResponse(409, "selection-failed", "Zotero could not select the item.", true);
+          }
         }
         else if (body.action === "open-attachment") {
           if (!item.isAttachment?.()) {
@@ -694,7 +707,7 @@ function navigateEndpointClass() {
           if (typeof Zotero.Reader?.open !== "function") {
             return errorResponse(501, "capability-unavailable", "Zotero Reader is unavailable.", true);
           }
-          await Zotero.Reader.open(item.id);
+          await Zotero.Reader.open(item.id, undefined, { window: activeWindow() });
         }
         else {
           if (!item.isAnnotation?.()) {
@@ -708,7 +721,7 @@ function navigateEndpointClass() {
           if (typeof Zotero.Reader?.open !== "function") {
             return errorResponse(501, "capability-unavailable", "Zotero Reader is unavailable.", true);
           }
-          await Zotero.Reader.open(parent.id, { annotationID: item.key });
+          await Zotero.Reader.open(parent.id, { annotationID: item.key }, { window: activeWindow() });
         }
         return jsonResponse(200, {
           ok: true,
@@ -1043,7 +1056,8 @@ function createPrivateSDTAnnotation(active, built, { type, color, comment, tags 
     type,
     color,
     comment,
-    tags,
+    // Reader serializes each tag by name before converting to Zotero item tags.
+    tags: tags.map(name => ({ name })),
     position: built.position,
     text: built.text,
     sortIndex: built.sortIndex,
@@ -1128,18 +1142,17 @@ function annotationsEndpointClass() {
 
         const built = await buildPrivateSDTAnnotation(active, sdtAnchor, type, text);
         const expectedPosition = built.position;
-        const duplicate = text
-          ? active.attachment.getAnnotations().find((annotation) => {
-            if (!sameAnnotationPosition(annotation, expectedPosition)) return false;
-            if (annotation.annotationType !== type) return false;
-            const json = annotationJSON(annotation);
-            return (json.text || "").normalize() === text.normalize()
-              && (json.comment || "") === comment
-              && (!color || json.color === color)
-              && JSON.stringify(annotationTagNames(annotation, json))
-                === JSON.stringify([...tags].sort());
-          }) || null
-          : null;
+        const expectedTags = JSON.stringify([...tags].sort());
+        const findMatching = () => active.attachment.getAnnotations().find((annotation) => {
+          if (!sameAnnotationPosition(annotation, expectedPosition)) return false;
+          if (annotation.annotationType !== type) return false;
+          const json = annotationJSON(annotation);
+          return (json.text || "").normalize() === text.normalize()
+            && (json.comment || "") === comment
+            && json.color === color
+            && JSON.stringify(annotationTagNames(annotation, json)) === expectedTags;
+        });
+        const duplicate = findMatching();
         if (duplicate) {
           return jsonResponse(200, {
             created: false,
@@ -1150,11 +1163,8 @@ function annotationsEndpointClass() {
 
         const created = createPrivateSDTAnnotation(active, built, { type, color, comment, tags });
         const createdKey = created?.id || created?.key || null;
-        const annotation = await waitForAnnotationItem(active.attachment, createdKey)
-          || (text ? active.attachment.getAnnotations().find((item) => (
-            sameAnnotationPosition(item, expectedPosition)
-            && item.annotationType === type
-          )) : null);
+        // Never mistake an older annotation with different tags or comments for a saved write.
+        const annotation = await waitForAnnotationItem(active.attachment, createdKey) || findMatching();
         if (!annotation) {
           return errorResponse(500, "annotation-readback-failed", "Zotero did not expose the created annotation after the native write.", true);
         }

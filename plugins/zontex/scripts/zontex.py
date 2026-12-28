@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Safe Zotero 10 local-library management for Codex.
+"""Safe Zotero 10 and 11 local-library management for Codex.
 
-The Zotero 10 local API supports authenticated writes. This helper adds a
+The Zotero local API supports authenticated writes. This helper adds a
 small command surface around those writes. Use ``status --require-write`` as
 an up-front authorization gate. Mutating commands commit with ``--yes`` and
 retain a no-``--yes`` dry-run for workflows that explicitly request a preview
@@ -415,7 +415,7 @@ def cmd_status(args: argparse.Namespace) -> None:
     gate_passed = bool(server.get("writeSupported") and server_id and authorization)
     blocking_reasons: list[str] = []
     if not server.get("writeSupported") or not server_id:
-        blocking_reasons.append("Zotero 10 authorized local writes are unavailable")
+        blocking_reasons.append("Zotero authorized local writes are unavailable")
     if not authorization:
         blocking_reasons.append("No cached local write authorization is available")
     server.update(
@@ -2676,7 +2676,7 @@ def add_item_selector(parser: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Manage Zotero 10 through its authorized local API. Use status --require-write "
+            "Manage Zotero 10 or 11 through its authorized local API. Use status --require-write "
             "as the workflow gate; omit --yes only for an explicitly requested dry-run."
         )
     )

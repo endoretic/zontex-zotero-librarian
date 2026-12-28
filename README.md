@@ -8,7 +8,7 @@
 
 ### 这是什么
 
-Zontex 是一套面向 Zotero 10 的本地研究资料工作流，由 Codex 插件和轻量的 Zontex Bridge 组成。Codex 负责理解任务、整理候选文献和执行写入规则；Bridge 补足 Zotero Local API 尚未开放的原生能力，不修改 Zotero 本体。
+Zontex 是一套面向 Zotero 10 和 11 的本地研究资料工作流，由 Codex 插件和轻量的 Zontex Bridge 组成。Codex 负责理解任务、整理候选文献和执行写入规则；Bridge 补足 Zotero Local API 尚未开放的原生能力，不修改 Zotero 本体。
 
 项目改编自 [OpenAI Zotero 插件](https://github.com/openai/plugins/tree/main/plugins/zotero)，增加了全库去重与结构化 metadata，覆盖标签维护和原生条目合并，并加入 Reader 操作与实验性 PDF 注释。它也兼容 Ethereal Style 工作流采用的<sup>*</sup> `/状态`、`rate: N` 和 `#标签`约定。
 
@@ -58,7 +58,7 @@ Codex 会处理构建、marketplace 和插件命令。Zotero 首次安装 XPI �
 
 #### 手动构建或通过 GitHub Release 安装
 
-需要 Zotero 10.0.x、Python 3 和支持本地 marketplace 的 Codex Desktop。
+需要 Zotero 10 或 11、Python 3 和支持本地 marketplace 的 Codex Desktop。
 
 从源码构建并安装：
 
@@ -105,7 +105,7 @@ Bridge 使用 Zotero 原生附加组件更新机制。Git checkout 不会被更�
 - 过期的 SDT hash、标签数量或条目版本会在写入前终止操作。
 - 删除优先移入 Zotero 回收站；永久删除仍需单独确认精确目标。
 
-主动注释目前是实验性功能。Zotero 10.0.1 没有公开对应的桌面写入 API，因此当前实现使用经过能力探测的 Reader 私有 mapper 与 annotation manager。Zotero 版本变化、公开 API 出现或私有接口失效时，`status` 和 `context` 会返回兼容性提醒；公开 API 可用后应成为主路径，私有实现只保留为 fallback。
+主动注释目前是实验性功能。Zotero 10 和 11 没有公开对应的桌面写入 API，因此当前实现使用经过能力探测的 Reader 私有 mapper 与 annotation manager。Zotero 版本变化、公开 API 出现或私有接口失效时，`status` 和 `context` 会返回兼容性提醒；公开 API 可用后应成为主路径，私有实现只保留为 fallback。
 
 ### 开发
 
@@ -122,7 +122,7 @@ python .\scripts\build_release.py --clean
 
 ### What is Zontex?
 
-Zontex is a local research-library workflow for Zotero 10, made up of a Codex plugin and the lightweight Zontex Bridge. Codex interprets requests, curates candidate literature, and applies the write policy. The Bridge fills in native capabilities that Zotero Local API does not yet expose, without modifying Zotero itself.
+Zontex is a local research-library workflow for Zotero 10 and 11, made up of a Codex plugin and the lightweight Zontex Bridge. Codex interprets requests, curates candidate literature, and applies the write policy. The Bridge fills in native capabilities that Zotero Local API does not yet expose, without modifying Zotero itself.
 
 The project adapts the [OpenAI Zotero plugin](https://github.com/openai/plugins/tree/main/plugins/zotero), adding library-wide deduplication and structured metadata, tag maintenance and native item merging, Reader actions, and experimental PDF annotations. It is also compatible with the `/status`, `rate: N`, and `#tag` conventions used by Ethereal Style workflows.<sup>*</sup>
 
@@ -174,7 +174,7 @@ Codex handles the build, marketplace, and plugin commands. The user must still a
 
 #### Build manually or install from a GitHub Release
 
-You need Zotero 10.0.x, Python 3, and a Codex Desktop version that supports local marketplaces.
+You need Zotero 10 or 11, Python 3, and a Codex Desktop version that supports local marketplaces.
 
 Build and install from source:
 
@@ -223,7 +223,7 @@ The Bridge uses Zotero's native add-on update mechanism. The updater will not ov
 - A stale SDT hash, tag count, or item version stops the operation before any write.
 - Prefer moving items to Zotero's trash. Permanent deletion still requires a separate confirmation of the exact target.
 
-Active annotation is experimental. Zotero 10.0.1 does not expose a public desktop write API for this operation, so the current implementation feature-detects private Reader mapper and annotation-manager APIs. `status` and `context` report Zotero version drift, a newly available public API, or a private API that no longer works. Once a public API is available, it should become the primary path and the private implementation should remain only as a fallback.
+Active annotation is experimental. Zotero 10 and 11 do not expose a public desktop write API for this operation, so the current implementation feature-detects private Reader mapper and annotation-manager APIs. `status` and `context` report Zotero version drift, a newly available public API, or a private API that no longer works. Once a public API is available, it should become the primary path and the private implementation should remain only as a fallback.
 
 ### Development
 

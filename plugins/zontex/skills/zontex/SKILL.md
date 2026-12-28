@@ -1,6 +1,6 @@
 ---
 name: zontex
-description: Safely manage a personal Zotero 10 library with local CRUD, structured metadata edits, colored-tag/status/rating conventions, CSL installation, and experimental native PDF annotations through Zontex.
+description: Safely manage a personal Zotero 10 or 11 library with local CRUD, structured metadata edits, colored-tag/status/rating conventions, CSL installation, and experimental native PDF annotations through Zontex.
 ---
 
 # Zontex
@@ -35,12 +35,12 @@ The script stores the local write key in the current Windows user's local applic
 - For candidate identity, use whichever reliable unique identifier is already present, including DOI, PMID, or ISBN, for exact lookup. Do not require cross-validation against another database. If no identifier exists, complete ordinary citation fields from the user-supplied source and fall back to normalized title, first author, and year for local matching; never invent an identifier.
 - Do not add journal names, impact factors, journal tiers, or easyScholar metadata unless the user explicitly changes the project scope.
 
-The colored-tag/status, CSL, and active-annotation commands require the separately installed Zontex Bridge XPI. Basic collection/item CRUD uses Zotero 10's stock authorized local API.
+The colored-tag/status, CSL, and active-annotation commands require the separately installed Zontex Bridge XPI. Basic collection/item CRUD uses Zotero's stock authorized local API.
 
 ## Zontex Bridge
 
 - Resolve any current/selected/open Zotero referent with `context` first; do not infer it from conversation history. It reports library-tab selection separately from the active Reader.
-- Active PDF annotation is experimental. The current Zotero 10.0.1 implementation uses feature-detected private Reader mapper/manager methods and may break after a Zotero update.
+- Active PDF annotation is experimental. The implementation for Zotero 10 and 11 uses feature-detected private Reader mapper/manager methods and may break after a Zotero update.
 - Surface every entry in `zontexBridge.compatibility.warnings` returned by the required `status` gate. Before `create-annotation`, call `context`, report any `reader.capabilities.annotation.warnings`, and require the requested `highlight`/`underline` capability plus a non-empty annotation backend; otherwise stop without attempting the write. Version or newly available standard-API warnings are advisory when the effective backend remains compatible and do not require another confirmation.
 - `render` is a read-only native Zotero CSL preview. Use it after `install-csl` when iterating on citation or bibliography output.
 - `navigate` is a non-persistent UI side effect for revealing an item or opening an attachment/annotation. It must use explicit keys and does not claim visual readback beyond the requested target.

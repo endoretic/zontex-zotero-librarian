@@ -52,6 +52,7 @@ function loadBridge(overrides = {}) {
     ...overrides.Zotero,
   };
   const context = vm.createContext({
+    Services: overrides.Services,
     ChromeUtils: overrides.ChromeUtils,
     Components: overrides.Components,
     Zotero: zotero,
@@ -204,6 +205,57 @@ test("private annotation adapter unwraps cross-compartment SDT values", async ()
   assert.equal(built.pageLabel, "3");
 });
 
+test("compatibility distinguishes tested builds from future releases", () => {
+  for (const version of ["10.0.11", "11.0", "11.0.1"]) {
+    const { api } = loadBridge({ Zotero: { version } });
+    const compatibility = api.annotationCompatibility();
+    assert.equal(compatibility.warnings.length, version === "11.0.1" ? 1 : 0);
+  }
+});
+
+test("context follows the foreground reader-only window and the focused PDF split", async () => {
+  const pdf = makeItem("PDF00001", { id: 42 });
+  const reader = {
+    itemID: pdf.id, type: "pdf",
+    getCurrentPosition: () => ({ pageIndex: 4 }),
+    _internalReader: { _primaryView: {
+      _iframeWindow: { PDFViewerApplication: { pdfViewer: { currentPageNumber: 2 } } },
+    } },
+  };
+  const win = {
+    Zotero_Tabs: { selectedType: "reader", selectedID: "pdf-tab" },
+    ZoteroPane: { libraryView: null, getSelectedCollections() { throw Error("no library"); } },
+  };
+  const { api } = loadBridge({
+    Services: { wm: { getMostRecentWindow: () => win } },
+    items: new Map([[pdf.key, pdf]]),
+    Zotero: {
+      getMainWindow: () => ({ Zotero_Tabs: { selectedType: "library" } }),
+      Reader: { getByTabID: id => id === "pdf-tab" && reader },
+    },
+  });
+  const context = responseBody(await endpoint(api.contextEndpointClass()));
+  assert.equal(context.activeTab.id, "pdf-tab");
+  assert.deepEqual(context.library, { selectedCollections: [], selectedItems: [] });
+  assert.equal(context.reader.attachmentKey, pdf.key);
+  assert.equal(context.reader.page, 5);
+  delete reader.getCurrentPosition;
+  assert.equal(responseBody(await endpoint(api.contextEndpointClass())).reader.page, 2);
+});
+
+test("context reads both legacy and loaded library panes, skipping pending views", async () => {
+  const item = makeItem("ITEM0001");
+  const pane = { getSelectedItems: () => [item] };
+  const win = { ZoteroPane: pane, Zotero_Tabs: { selectedType: "library", selectedID: "tab-2" } };
+  const { api } = loadBridge({ Zotero: { getMainWindow: () => win } });
+  const selected = async () => responseBody(await endpoint(api.contextEndpointClass())).library.selectedItems;
+  assert.equal((await selected())[0].key, item.key);
+  pane.libraryView = { loaded: false };
+  assert.deepEqual(await selected(), []);
+  pane.libraryView.loaded = true;
+  assert.equal((await selected())[0].key, item.key);
+});
+
 test("render sends citation mode through Zotero QuickCopy", async () => {
   const item = makeItem("ITEM0001");
   let call;
@@ -273,13 +325,15 @@ test("navigate opens an annotation at its parent attachment", async () => {
   let opened;
   const { api } = loadBridge({
     items: new Map([[attachment.key, attachment], [annotation.key, annotation]]),
+    Services: { wm: { getMostRecentWindow: () => ({ Zotero_Tabs: { selectedID: "front" } }) } },
     Zotero: { Reader: { open: async (...args) => { opened = args; } } },
   });
   const result = await endpoint(api.navigateEndpointClass(), {
     action: "open-annotation", itemKey: annotation.key,
   });
   assert.equal(result[0], 200);
-  assert.deepEqual(JSON.parse(JSON.stringify(opened)), [20, { annotationID: "ANN00001" }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(opened.slice(0, 2))), [20, { annotationID: "ANN00001" }]);
+  assert.equal(opened[2].window.Zotero_Tabs.selectedID, "front");
 });
 
 test("SDT loading passes the attachment ID to Zotero's reader", async () => {
@@ -430,6 +484,7 @@ test("annotation deduplication includes the native source position", async () =>
     _annotationManager: {
       addAnnotation(payload) {
         addCalls++;
+        assert.deepEqual(JSON.parse(JSON.stringify(payload.tags)), [{ name: "Method" }]);
         positions[created.key] = payload.position;
         annotations.push(created);
         setTimeout(() => {

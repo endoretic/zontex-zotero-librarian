@@ -89,7 +89,7 @@ extracting it: `.agents/plugins/marketplace.json` refers to `plugins/zontex`.
 3. First use requires one manual Zotero action: install the matching
    `zontex-bridge-{version}.xpi` through Zotero's Plugins/Add-ons Manager and restart
    Zotero. Codex must remind you of this step, but cannot silently confirm it for you. The Bridge
-   requires Zotero 10.x.
+   requires Zotero 10 or 11.
 4. Start a new Codex task and run `@Zontex status` before requesting writes.
 5. Only after `status` reports `zontexBridge.available: true`, remove installation artifacts
    that Codex downloaded or copied: the release ZIP, XPI installer copy, checksum/release-note
@@ -213,7 +213,7 @@ release feed. GitHub Actions supplies the update feed for published releases.
 ## Compatibility
 
 - **Codex:** Codex Desktop with local marketplace support.
-- **Zontex Bridge:** Zotero **10.0–10.x**.
+- **Zontex Bridge:** Zotero **10.0–11.x**.
 - **Version pairing:** install the ZIP and XPI with the exact same release version.
 
 ## Release assets and SHA-256

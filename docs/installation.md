@@ -25,7 +25,7 @@ Codex 应依次完成：
 
 ### 手动从源码构建
 
-需要 Zotero 10.0.x、Python 3、Node.js，以及支持本地 marketplace 的 Codex Desktop。
+需要 Zotero 10 或 11、Python 3、Node.js，以及支持本地 marketplace 的 Codex Desktop。
 
 ```powershell
 python -m unittest discover -s .\plugins\zontex\tests -v
@@ -100,7 +100,7 @@ Codex should complete these steps in order:
 
 ### Build manually from source
 
-You need Zotero 10.0.x, Python 3, Node.js, and a Codex Desktop version that supports local marketplaces.
+You need Zotero 10 or 11, Python 3, Node.js, and a Codex Desktop version that supports local marketplaces.
 
 ```powershell
 python -m unittest discover -s .\plugins\zontex\tests -v
